@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Emotion Detection System</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+      
+      body { 
+        background: #f5f5f5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        padding: 20px;
+      }
+
+      .container {
+        background: white;
+        border-radius: 6px;
+        box-shadow: 0 2px 8px rgba(247, 243, 243, 0.1);
+        max-width: 1100px;
+        width: 100%;
+        overflow: hidden;
+      }
+
+      header {
+        background: #2c3e50;
+        padding: 24px 32px;
+        color: white;
+        border-bottom: 1px solid #ecf0f1;
+        text-align: center;
+      }
+
+      h1 { font-size: 28px; font-weight: 600; margin-bottom: 4px; }
+      .subtitle { font-size: 13px; color: #bdc3c7; }
+
+      main { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
+
+      .layout {
+        display: flex;
+        gap: 40px;
+        width: 100%;
+      }
+
+      .predictions-column {
+        width: 300px;
+        flex: 0 0 300px;
+        padding-left: 12px;
+      }
+
+      .camera-column {
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .home-screen {
+        text-align: center;
+        width: 100%;
+      }
+
+      .start-button {
+        padding: 14px 32px;
+        border: none;
+        border-radius: 4px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        background: #2c3e50;
+        color: white;
+      }
+
+      .camera-screen { display: none; width: 100%; }
+      .camera-screen.active { display: block; }
+
+      .viewer-wrapper {
+        background: #333;
+        border-radius: 4px;
+        overflow: hidden;
+        aspect-ratio: 4/3;
+        position: relative;
+        width: 100%;
+        max-width: 780px;
+        margin-bottom: 20px;
+      }
+
+      video, canvas { 
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
+      }
+
+      canvas { position: absolute; top: 0; left: 0; }
+
+      .controls {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        margin-bottom: 16px;
+      }
+
+      button {
+        padding: 10px 20px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .btn-primary { background: #2c3e50; color: white; border-color: #2c3e50; }
+      .btn-primary:hover { background: #1a252f; }
+
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+      .status-bar {
+        padding: 8px 16px;
+        background: #ecf0f1;
+        border-radius: 4px;
+        font-size: 12px;
+        text-align: center;
+      }
+
+      .prediction-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 12px;
+        background: #f9f9f9;
+        border-radius: 3px;
+        margin-bottom: 12px;
+        border-left: 2px solid #2c3e50;
+      }
+
+      .emotion-label { font-weight: 600; color: #2c3e50; font-size: 13px; }
+      .confidence { font-size: 12px; color: #7f8c8d; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Emotion Detection System</h1>
+        <div class="subtitle">Real-time facial emotion recognition</div>
+      </header>
+
+      <main>
+        <div id="homeScreen" class="home-screen">
+          <button class="start-button" id="startBtn">Start Camera</button>
+        </div>
+
+        <div id="cameraScreen" class="camera-screen">
+          <div class="layout">
+            <section class="camera-column">
+              <div class="viewer-wrapper">
+                <video id="video" autoplay playsinline muted></video>
+                <canvas id="overlay"></canvas>
+              </div>
+
+              <div class="controls">
+                <button id="stopBtn" class="btn-primary" disabled>Stop Camera</button>
+              </div>
+
+              <div id="status" class="status-bar">Camera running...</div>
+            </section>
+
+            <aside class="predictions-column">
+              <div class="card">
+                <h3>Predictions</h3>
+                <div id="predictions" class="predictions-list"></div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      const backend = 'http://127.0.0.1:8000'
+      const video = document.getElementById('video')
+      const overlay = document.getElementById('overlay')
+      const predsEl = document.getElementById('predictions')
+      const startBtn = document.getElementById('startBtn')
+      const stopBtn = document.getElementById('stopBtn')
+      const homeScreen = document.getElementById('homeScreen')
+      const cameraScreen = document.getElementById('cameraScreen')
+
+      let stream = null
+      let sending = false
+      let intervalId = null
+
+      let lastBox = null;
+      let stableCounter = 0;
+
+      startBtn.onclick = startCamera
+      stopBtn.onclick = stopCamera
+
+      async function startCamera() {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+        video.srcObject = stream
+        homeScreen.style.display = 'none'
+        cameraScreen.classList.add('active')
+        startBtn.disabled = true
+        stopBtn.disabled = false
+        intervalId = setInterval(captureAndSend, 250)
+      }
+
+      function stopCamera() {
+        if (intervalId) clearInterval(intervalId)
+        if (stream) stream.getTracks().forEach(t => t.stop())
+        video.srcObject = null
+        cameraScreen.classList.remove('active')
+        homeScreen.style.display = 'block'
+        startBtn.disabled = false
+        stopBtn.disabled = true
+      }
+
+      async function captureAndSend() {
+        if (sending) return
+        if (video.readyState < 2) return
+        sending = true
+
+        const w = video.videoWidth, h = video.videoHeight
+        overlay.width = w
+        overlay.height = h
+        const c = document.createElement('canvas')
+        c.width = w
+        c.height = h
+        const ctx = c.getContext('2d')
+        ctx.drawImage(video, 0, 0, w, h)
+        c.toBlob(async blob => {
+          const fd = new FormData()
+          fd.append('frame', blob, 'frame.jpg')
+          const res = await fetch(backend + '/predict', { method: 'POST', body: fd })
+          const js = await res.json()
+          renderPredictions(js.predictions || [])
+          sending = false
+        }, 'image/jpeg')
+      }
+
+      function renderPredictions(list) {
+        predsEl.innerHTML = ''
+        if (!list || list.length === 0) return
+
+        list.forEach(p => {
+          const item = document.createElement('div')
+          item.className = 'prediction-item'
+          item.innerHTML = `<span class="emotion-label">${p.label}</span><span class="confidence">${Math.round(p.prob * 100)}%</span>`
+          predsEl.appendChild(item)
+        })
+
+        const p = list[0]
+        const [x, y, w, h] = p.bbox || [0, 0, 0, 0]
+
+        if (lastBox) {
+          const dx = Math.abs(x - lastBox[0])
+          const dy = Math.abs(y - lastBox[1])
+          const dw = Math.abs(w - lastBox[2])
+          const dh = Math.abs(h - lastBox[3])
+
+          if (dx < 3 && dy < 3 && dw < 3 && dh < 3) {
+            
+            stableCounter++
+          } else {
+            stableCounter = 0
+          }
+        }
+
+        if (stableCounter > 6) return
+
+        lastBox = [x, y, w, h]
+
+        const ctx2 = overlay.getContext('2d')
+        ctx2.clearRect(0, 0, overlay.width, overlay.height)
+
+        ctx2.lineWidth = 4
+        ctx2.strokeStyle = '#00FF00'
+        ctx2.strokeRect(x, y, w, h)
+
+        ctx2.font = '18px Arial'
+        ctx2.fillStyle = '#FFFFFF'
+        ctx2.fillText(`${p.label} (${Math.round(p.prob * 100)}%)`, x + 6, y + h + 22)
+      }
+    </script>
+  </body>
+</html>

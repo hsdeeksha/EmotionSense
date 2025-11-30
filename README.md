@@ -1,143 +1,210 @@
-﻿# EmotionSense
+# EmotionSense
 
-EmotionSense is a lightweight, real-time facial emotion detection tool using a small CNN (Keras) and OpenCV.
-It supports both full saved models and weights-only HDF5 files, an interactive display mode with compact overlays,
-and an opt-in save-on-detection feature for saving images or short clips when configured emotions appear.
+A comprehensive emotion detection system that uses deep learning to classify facial expressions into 7 emotion categories: Angry, Disgusted, Fearful, Happy, Neutral, Sad, and Surprised.
 
-This README reflects the current code in `src/` (training utilities, live display, and dataset preparation helper).
+![Emotion Detection Demo](imgs/accuracy.png)
 
-## Highlights
+## 🎯 Features
 
-- Real-time emotion detection from a webcam using TensorFlow (Keras) and OpenCV
-- Flexible model loading: attempts `load_model()` then falls back to `model.load_weights()` for HDF5 weight files
-- Interactive display with keyboard controls and a compact live-stats overlay
-- Save-on-detection: save images and short clips (prebuffer + post frames) when chosen emotions are detected
-- Optional virtual webcam output (via `pyvirtualcam`) to feed processed video into Zoom/Teams/OBS
+- **Real-time Emotion Detection**: Live webcam-based emotion recognition with face detection
+- **7 Emotion Categories**: Classifies emotions using a trained Convolutional Neural Network
+- **Multiple Interfaces**: Command-line tool for training and testing, plus a modern web application
+- **REST API**: FastAPI-based backend for easy integration with other applications
+- **Face Detection**: OpenCV Haar cascades for accurate face localization
+- **Model Training**: Enhanced CNN with data augmentation, early stopping, and learning rate scheduling
+- **Web UI**: Responsive interface with live camera feed and real-time emotion overlays
 
-## Quick facts
-
-- Recommended Python: 3.10 (Windows)
-- Typical dependencies: `tensorflow`, `opencv-python`, `numpy`, `matplotlib`, and optional `pyvirtualcam`
-- Project layout (important files):
+## 🏗️ Architecture
 
 ```
-EmotionSense/
-├─ src/
-│  ├─ emotions.py                  # Main script: --mode train|display
-│  ├─ dataset_prepare.py           # Convert FER-2013 CSV to train/test folders
-│  ├─ haarcascade_frontalface_default.xml
-│  └─ model.h5                     # Trained weights or full model (optional)
-├─ imgs/
-│  └─ accuracy.png
-├─ requirements.txt
-└─ README.md
+Emotion-detection/
+├── src/
+│   ├── emotions.py              # Main emotion detection model and CLI
+│   ├── dataset_prepare.py       # Data preprocessing utilities
+│   ├── model.h5                 # Pre-trained model weights
+│   └── haarcascade_frontalface_default.xml  # Face detection cascade
+├── web/
+│   ├── server.py                # FastAPI web server
+│   └── static/
+│       └── index.html           # Web interface
+├── imgs/
+│   └── accuracy.png             # Performance visualization
+├── requirements.txt             # Python dependencies
+├── README.md                    # Project documentation
+├── LICENSE                      # MIT License
+└── .gitignore                   # Git ignore rules
 ```
 
-## Install (Windows / PowerShell)
+## 🚀 Quick Start
 
-Open PowerShell and run:
+### Prerequisites
+- Python 3.7+
+- Webcam (for real-time detection)
 
-```powershell
-cd C:\Users\hsdeeksha\OneDrive\Desktop\EmotionSense\Emotion-detection
-python -m venv .venv310
-.\.venv310\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+### Installation
+
+1. **Clone the repository:**
+```bash
+git clone https://github.com/hsdeeksha/EmotionSense.git
+cd emotion-detection
 ```
 
-Notes:
-- If you encounter TensorFlow import errors on newer Python/NumPy versions, use Python 3.8–3.10 and `numpy==1.23.5` with `tensorflow==2.9.3` (these are known-compatible versions).
-
-## Run the live detector
-
-Basic display mode (webcam index 0):
-
-```powershell
-python .\src\emotions.py --mode display --model .\src\model.h5 --camera 0
+2. **Install dependencies:**
+```bash
+pip install -r requirements.txt
 ```
 
-Keyboard controls while running:
-- `o` — toggle overlays (labels + live stats)
-- `q`, `Q`, `Esc` — quit the app
-- `Ctrl+C` in the terminal — also quits
+## 📖 Usage
 
-## Save-on-Detection (images and clips)
+### Command Line Interface
 
-The display mode supports automatically saving still images and short clips when selected emotion labels appear.
+#### Training the Model
+```bash
+cd src
+python emotions.py --mode train
+```
+- Uses data augmentation (rotation, zoom, shear, horizontal flip)
+- Implements early stopping and learning rate reduction
+- Saves the best model weights automatically
 
-Example (PowerShell):
+#### Real-time Webcam Detection
+```bash
+cd src
+python emotions.py --mode display
+```
+- Press 'q' to quit the application
+- Displays emotion labels on detected faces
 
-```powershell
-python .\src\emotions.py --mode display --model .\src\model.h5 --camera 0 \
-  --save-on Happy,Sad --save-dir .\saved --clip-length 3.0 --pre-clip 1.0 --cooldown 5 --vcam-fps 10
+### Web Application
+
+1. **Start the FastAPI server:**
+```bash
+python web/server.py
 ```
 
-Important flags:
+2. **Open your browser:**
+Navigate to `http://127.0.0.1:8000/static/index.html`
 
-- `--save-on` — comma-separated emotion labels to trigger saves (e.g. "Happy,Sad"). Leave empty to disable.
-- `--save-dir` — directory where images and clips are written
-- `--clip-length` — total seconds per saved clip (includes `--pre-clip`)
-- `--pre-clip` — seconds of footage to include from before the trigger (must be <= clip-length)
-- `--cooldown` — minimum seconds between saves for the same emotion
-- `--min-count` — minimum recent occurrences of the emotion in the in-memory history required to trigger
-- `--save-images-only` — save only still images (disable clip writing)
+3. **Start detection:**
+- Click "Start Camera" to begin real-time emotion detection
+- View live predictions in the sidebar
+- Face bounding boxes and emotion labels overlay the video feed
 
-Behavior notes:
-- The implementation keeps a small prebuffer (frames before the trigger) and then captures subsequent frames to write a clip. By default the clip writer runs synchronously and may block the main loop while writing; this is intentional (simple and robust) but can be converted to a background writer queue for non-blocking operation.
+## 🔌 REST API
 
-## Virtual webcam output
+The FastAPI backend provides the following endpoints:
 
-Use `--virtual` to attempt to open a virtual camera (requires `pyvirtualcam`). Example:
-
-```powershell
-python .\src\emotions.py --mode display --model .\src\model.h5 --camera 0 --virtual --vcam-fps 15
+### Health Check
+```http
+GET /
+```
+**Response:**
+```json
+{
+  "status": "ok",
+  "model_loaded": true,
+  "cascade_loaded": true
+}
 ```
 
-If `pyvirtualcam` is not installed or fails to open, the script falls back to normal preview-only mode.
+### Emotion Prediction
+```http
+POST /predict
+Content-Type: multipart/form-data
 
-## Training / dataset
-
-- To create dataset folders from FER-2013 CSV, use `src/dataset_prepare.py` (it reads `fer2013.csv` and writes `data/train` and `data/test`).
-- To train the model from `src/emotions.py` run:
-
-```powershell
-python .\src\emotions.py --mode train
+frame: <image_file>
 ```
 
-Notes: training code expects `data/train` and `data/test` folders with 48x48 grayscale images arranged by class.
-
-## Troubleshooting
-
-- Haar cascade missing: ensure `src/haarcascade_frontalface_default.xml` exists. The script loads it from the `src` directory.
-- Model loading: the script will first try `tensorflow.keras.models.load_model(path)` (full model). If that fails it will load weights into the built architecture — this supports weights-only `model.h5` files.
-- Webcam errors / wrong index: try different `--camera` indices (0, 1, 2...).
-- TensorFlow / NumPy version issues: use Python 3.8–3.10 and install `numpy==1.23.5` with a matching TensorFlow (e.g. `tensorflow==2.9.3`).
-
-## Best practices (repo hygiene)
-
-- Do NOT commit virtual environments or site-packages to the repository. If you accidentally committed a virtualenv (for example `.venv310/`), remove it from the repo and add it to `.gitignore`. Pushing those files bloats the repository.
-
-Add to `.gitignore` (example):
-
-```
-# Virtual environments
-.venv/
-venv/
-.venv310/
-src/.venv310/
-
-# Python cache
-__pycache__/
-*.pyc
+**Response:**
+```json
+{
+  "predictions": [
+    {
+      "bbox": [120, 80, 150, 150],
+      "label": "Happy",
+      "prob": 0.87
+    }
+  ]
+}
 ```
 
-## Next steps (suggested)
+### API Usage Example
+```python
+import requests
 
-- Make the save-on-detection writer non-blocking by adding a background worker / queue to perform disk writes.
-- Add a small web dashboard (Streamlit or Flask) to visualize emotion summaries and saved clips.
-- Convert model to TensorFlow.js for browser inference.
+# Health check
+response = requests.get("http://127.0.0.1:8000/")
+print(response.json())
 
-## License & Author
+# Prediction
+files = {'frame': open('face.jpg', 'rb')}
+response = requests.post("http://127.0.0.1:8000/predict", files=files)
+predictions = response.json()['predictions']
+```
 
-Author: Deeksha H S
-Repository: https://github.com/hsdeeksha/EmotionSense
+## 🧠 Model Architecture
+
+### CNN Architecture
+- **Input**: 48×48 grayscale face images
+- **Layers**: 4 convolutional layers with max pooling and dropout
+- **Output**: Probability distribution over 7 emotion classes
+- **Face Detection**: OpenCV Haar cascades for face localization
+
+### Training Configuration
+- **Dataset**: FER-2013 (35,887 training images, 7,178 test images)
+- **Batch Size**: 32
+- **Epochs**: Up to 100 (with early stopping)
+- **Optimizer**: Adam (lr=0.001, decay=1e-6)
+- **Loss**: Categorical cross-entropy
+- **Augmentation**: Rotation, zoom, shear, horizontal flip
+
+### Data Preparation
+The `dataset_prepare.py` script converts the FER-2013 CSV format to image directories:
+```bash
+python src/dataset_prepare.py
+```
+
+## 📊 Performance
+
+- **Accuracy**: ~63% on test set (original model)
+- **Enhanced Model**: Improved performance with data augmentation and regularization
+- **Real-time Processing**: ~250ms prediction intervals in web interface
+
+## 🛠️ Dependencies
+
+```
+numpy>=1.22.0
+opencv-python>=4.5.5
+tensorflow==2.9.3
+fastapi>=0.68.0
+uvicorn[standard]>=0.15.0
+pillow>=8.0.0
+matplotlib>=3.5.0
+```
+
+## 🎨 Web Interface Features
+
+- **Responsive Design**: Works on desktop and mobile devices
+- **Real-time Processing**: Live camera feed with emotion overlays
+- **Visual Feedback**: Face bounding boxes and confidence scores
+- **Prediction Display**: Real-time emotion predictions in sidebar
+- **Camera Controls**: Start/stop camera functionality
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 🙏 Acknowledgments
+
+- **Dataset**: FER-2013 from Kaggle
+- **Face Detection**: OpenCV Haar cascades
+- **Deep Learning Framework**: TensorFlow/Keras
+- **Web Framework**: FastAPI
